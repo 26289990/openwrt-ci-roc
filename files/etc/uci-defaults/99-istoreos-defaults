@@ -1,0 +1,7 @@
+#!/bin/sh
+# 默认管理地址与主机名，覆盖 default-settings / config_generate 的默认值
+uci -q set network.lan.ipaddr='192.168.68.1'
+uci -q set system.@system[0].hostname='iStoreOS'
+uci -q commit network
+uci -q commit system
+exit 0

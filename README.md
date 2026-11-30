@@ -61,6 +61,6 @@
 - 单个矩阵内的软件包会独立记录编译结果；部分软件包失败时，已成功的软件包仍会打包上传，同时该矩阵任务保持失败状态。每个 ZIP 内包含 `BUILDINFO.json` 和 `SHA256SUMS`，用于核对 SDK、源码版本、编译结果和文件哈希。
 
 ## 页面预览
-![Homepage](Homepage.png)
+![Homepage](duizhaobiao.png)
 </div>
 

@@ -8,8 +8,13 @@
 - **本固件禁止用于任何商业用途，请务必严格遵守国家互联网使用相关法律规定！**
 
 ## 项目说明
-- 默认管理地址：**`192.168.2.1`**，默认用户：**`root`**，默认密码：**`none`**
+- 默认管理地址：**`192.168.68.1`**，主机名：**`iStoreOS`**，默认用户：**`root`**，默认密码：**`none`**
+- 默认主题：**`luci-theme-footstrap`**；`/etc/rc.local` 已加入 apk 放行与定时清理缓存任务
+- 内核分区：qualcommax 系列原本 6M 的 `0:HLOS` 已按 **12M** 构建，为 daed/DAE 的 eBPF + BTF 内核留出空间
+- 已移除：passwall、acme、frp、vlmcsd、cpufreq；已新增：openclash、smartdns、vsftpd、cifs-mount、dufs、istore 应用商店、USB 网卡驱动及 DAE 所需内核配置
 - [云编译来源](https://github.com/haiibo/OpenWrt) [视频教程](https://www.youtube.com/watch?v=6j4ofS0GT38) [问题合集](https://github.com/LiBwrt/openwrt-6.x/issues)
+
+> **注意**：12M 内核分区需要设备端 U-Boot / GPT 分区表也已调整为 12M `0:HLOS`，否则刷入后可能无法启动。固件镜像本身只负责把内核填充到 12M；分区表请用对应机型的 12M HLOS GPT/U-Boot 事先刷入。
 
 ## 仓库说明
 - 本人 fork 的仓库：[ImmortalWrt](https://github.com/laipeng668/immortalwrt) [LibWrt](https://github.com/laipeng668/openwrt-6.x)，内容大体一致。
@@ -23,6 +28,9 @@
 - 插件对应名称及功能请参考恩山网友帖子：[OpenWrt软件包全量解释](https://www.right.com.cn/FORUM/forum.php?mod=viewthread&tid=8384897)。
 - 如需修改默认 IP、添加或删除插件包以及一些其他设置请在 `scripts/Roc-script.sh` 文件内修改。
 - 固件构建只会拉取设备配置和 `configs/General.config` 中实际启用的第三方软件包，并始终使用对应分支的最新提交。
+- istore 应用商店的 `luci-app-store`、`luci-lib-taskd`、`luci-lib-xterm`、`taskd` 通过 `scripts/Roc-script.sh` 中的 `UPDATE_PACKAGE` 从 `kenzok8/small-package` 的 `main` 分支移植；`luci-theme-footstrap` 优先使用 luci feed 内置版本，缺失时回退到 `VizzleTF/luci-theme-footstrap`。
+- `/etc/rc.local`、默认主题、默认 IP 与主机名由仓库 `files/` 目录覆盖写入固件；如需调整请修改 `files/etc/` 下的对应文件。
+- 部分内核/软件包符号（如 `libubus20260925`、`libubox20260721`、`v2ray-geoip`、`v2ray-geosite`）依赖上游 feed 的实际版本；若 `make defconfig` 提示未知符号，请按当前 feed 中的真实包名调整 `configs/General.config`。
 - 每次固件构建都会记录第三方仓库的实际分支和 commit，并在 Release 中附带 `<固件前缀>.third-party-sources.txt` 供核对；该记录文件不会写入固件。
 - 添加或修改 `xx.yml` 文件，最后点击 `Actions` 运行要编译的 `workflow` 即可开始编译。
 - 编译大概需要 1-2 小时，编译完成后在仓库主页 [Releases](https://github.com/laipeng668/openwrt-ci-roc/releases) 对应 Tag 标签内下载固件。

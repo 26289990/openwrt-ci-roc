@@ -1,6 +1,9 @@
 #!/bin/sh
 # 默认管理地址与主机名，覆盖 default-settings / config_generate 的默认值
-uci -q set network.lan.ipaddr='192.168.68.1'
+# OpenWrt 25.12 的 netifd 使用 list ipaddr + CIDR 表示 IPv4 地址，
+# 必须用 add_list 写入；用 uci set 会变成 string，导致地址被忽略
+uci -q delete network.lan.ipaddr
+uci -q add_list network.lan.ipaddr='192.168.68.1/24'
 uci -q set system.@system[0].hostname='iStoreOS'
 uci -q commit network
 uci -q commit system

@@ -82,6 +82,75 @@ package_enabled() {
   return 1
 }
 
+# 从第三方仓库移植单个软件包，例如：
+# UPDATE_PACKAGE "luci-app-store" "kenzok8/small-package" "main" "pkg"
+declare -A UPDATE_PACKAGE_CACHE=()
+UPDATE_PACKAGE() {
+  local pkg_name="$1"
+  local pkg_repo="$2"
+  local pkg_branch="$3"
+  local pkg_subdir="$4"
+  local cache_key="${pkg_repo}:${pkg_branch}"
+  local clone_dir
+  local source_dir
+  local target_dir
+  local repo_url="https://github.com/${pkg_repo}.git"
+
+  if [ -z "$pkg_name" ] || [ -z "$pkg_repo" ] || [ -z "$pkg_branch" ]; then
+    echo "Error: UPDATE_PACKAGE requires name, repo and branch" >&2
+    return 1
+  fi
+
+  if [ -n "${UPDATE_PACKAGE_CACHE[$cache_key]:-}" ] && [ -d "${UPDATE_PACKAGE_CACHE[$cache_key]}" ]; then
+    clone_dir="${UPDATE_PACKAGE_CACHE[$cache_key]}"
+  else
+    clone_dir="$(mktemp -d "${RUNNER_TEMP:-/tmp}/update-package-${pkg_name}.XXXXXX")"
+    clone_with_retry "$clone_dir" \
+      --depth=1 \
+      --no-tags \
+      --branch "$pkg_branch" \
+      --single-branch \
+      "$repo_url"
+    UPDATE_PACKAGE_CACHE[$cache_key]="$clone_dir"
+  fi
+  record_git_revision "$repo_url" "$pkg_branch" "$clone_dir"
+
+  if [ -n "$pkg_subdir" ] && [ -f "$clone_dir/$pkg_subdir/$pkg_name/Makefile" ]; then
+    source_dir="$clone_dir/$pkg_subdir/$pkg_name"
+  elif [ -f "$clone_dir/$pkg_name/Makefile" ]; then
+    source_dir="$clone_dir/$pkg_name"
+  else
+    source_dir="$(find "$clone_dir" -type f -path "*/$pkg_name/Makefile" -print -quit 2>/dev/null | xargs -r dirname)"
+  fi
+  if [ -z "$source_dir" ] || [ ! -f "$source_dir/Makefile" ]; then
+    echo "Error: Makefile not found for $pkg_name in $repo_url ($pkg_branch)" >&2
+    return 1
+  fi
+
+  case "$pkg_name" in
+    luci-app-* | luci-mod-* | luci-proto-*)
+      target_dir="feeds/luci/applications/$pkg_name"
+      ;;
+    luci-lib-*)
+      target_dir="feeds/luci/libs/$pkg_name"
+      ;;
+    luci-theme-*)
+      target_dir="feeds/luci/themes/$pkg_name"
+      ;;
+    taskd)
+      target_dir="feeds/packages/utils/taskd"
+      ;;
+    *)
+      target_dir="feeds/packages/net/$pkg_name"
+      ;;
+  esac
+
+  rm -rf "$target_dir" "package/$pkg_name"
+  mkdir -p "$(dirname "$target_dir")"
+  cp -a "$source_dir" "$target_dir"
+  echo "Updated $pkg_name -> $target_dir"
+}
+
 clone_with_retry() {
   local target_dir="$1"
   local attempt
@@ -132,9 +201,22 @@ clone_repository() {
 mkdir -p "$(dirname "$THIRD_PARTY_SOURCES_FILE")"
 printf 'Repository\tBranch\tCommit\n' > "$THIRD_PARTY_SOURCES_FILE"
 
-# 修改默认IP & 固件名称 & 编译署名和时间
-sed -i 's/192.168.1.1/192.168.2.1/g' package/base-files/files/bin/config_generate
-sed -i "s/hostname='.*'/hostname='Roc'/g" package/base-files/files/bin/config_generate
+# 修改默认IP & 主机名 & 编译署名和时间
+sed -i -e 's/192\.168\.1\.1/192.168.68.1/g' -e 's/192\.168\.2\.1/192.168.68.1/g' package/base-files/files/bin/config_generate
+sed -i "s/hostname='.*'/hostname='iStoreOS'/g" package/base-files/files/bin/config_generate
+
+# 将 qualcommax 的 6M 内核分区（0:HLOS）扩大到 12M，为 daed/DAE 的 eBPF+BTF 内核留出空间
+for image_mk in target/linux/qualcommax/image/ipq60xx.mk target/linux/qualcommax/image/ipq807x.mk; do
+  [ -f "$image_mk" ] || continue
+  sed -i -E 's/^([[:space:]]*KERNEL_SIZE[[:space:]]*:=[[:space:]]*)6144k/\112288k/' "$image_mk"
+done
+
+# 覆盖固件 etc 目录：rc.local、默认主题、默认 IP 与主机名
+if [ -d "$WORKSPACE/files" ]; then
+  mkdir -p files
+  cp -a "$WORKSPACE/files/." files/
+fi
+
 luci_system_js="feeds/luci/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js"
 firmware_version_anchor="_('Firmware Version'), (L.isObject(boardinfo.release) ? boardinfo.release.description + ' / ' : '') + (luciversion || ''),"
 grep -Fq "$firmware_version_anchor" "$luci_system_js" || { echo "Error: LuCI firmware version anchor was not found in $luci_system_js" >&2; exit 1; }
@@ -336,5 +418,42 @@ fi
 # 清理 PassWall 的 chnlist 规则文件
 # echo "baidu.com"  > package/luci-app-passwall/luci-app-passwall/root/usr/share/passwall/rules/chnlist
 
+### 应用商店(kenzok8/small-package) ###
+UPDATE_PACKAGE "luci-app-store" "kenzok8/small-package" "main" "pkg"
+UPDATE_PACKAGE "luci-lib-taskd" "kenzok8/small-package" "main" "pkg"
+UPDATE_PACKAGE "luci-lib-xterm" "kenzok8/small-package" "main" "pkg"
+UPDATE_PACKAGE "taskd" "kenzok8/small-package" "main" "pkg"
+
+# footstrap 主题优先使用 luci feed 内置版本，缺失时回退到上游仓库
+if [ ! -f feeds/luci/themes/luci-theme-footstrap/Makefile ]; then
+  clone_dir="$(mktemp -d "${RUNNER_TEMP:-/tmp}/footstrap.XXXXXX")"
+  clone_with_retry "$clone_dir" --depth=1 --no-tags --branch main --single-branch \
+    https://github.com/VizzleTF/luci-theme-footstrap.git
+  record_git_revision https://github.com/VizzleTF/luci-theme-footstrap.git main "$clone_dir"
+  mkdir -p feeds/luci/themes/luci-theme-footstrap
+  if [ -f "$clone_dir/luci-theme-footstrap/Makefile" ]; then
+    cp -a "$clone_dir/luci-theme-footstrap/." feeds/luci/themes/luci-theme-footstrap/
+  else
+    cp -a "$clone_dir/." feeds/luci/themes/luci-theme-footstrap/
+  fi
+  rm -rf "$clone_dir"
+fi
+
 ./scripts/feeds update -i -a
 ./scripts/feeds install -a
+
+# 修复 rust/host 编译失败：上游 25.12 的 rust 1.96.0 强制下载 CI 预编译 LLVM
+# （--set=llvm.download-ci-llvm=true），该历史构件已从 ci-artifacts.rust-lang.org 删除（404），
+# 导致依赖 rust/host 的 dufs（luci-app-dufs）编译中断。改为源码编译 LLVM，避开失效链接。
+# 参考官方 openwrt/packages 的做法：llvm.download-ci-llvm=false
+rust_makefile="feeds/packages/lang/rust/Makefile"
+if [ -f "$rust_makefile" ]; then
+  if grep -q 'llvm.download-ci-llvm=true' "$rust_makefile"; then
+    sed -i 's/--set=llvm\.download-ci-llvm=true/--set=llvm.download-ci-llvm=false/' "$rust_makefile"
+    echo "Patched rust: llvm.download-ci-llvm=true -> false (use source-built LLVM)"
+  else
+    echo "rust Makefile: no llvm.download-ci-llvm=true found, skip patch"
+  fi
+else
+  echo "Warning: rust Makefile not found at $rust_makefile, skip patch" >&2
+fi

@@ -1,0 +1,6 @@
+#!/bin/sh
+# 所有机型统一使用 luci-theme-footstrap
+[ -n "$(uci -q get luci.@core[0].theme)" ] || uci -q add luci core
+uci -q set luci.@core[0].theme='luci-theme-footstrap'
+uci -q commit luci
+exit 0

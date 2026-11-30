@@ -63,13 +63,4 @@
 ## 页面预览
 ![Homepage](Homepage.png)
 </div>
-工作流	作用
-Build-OpenWrt	底层通用编译引擎（只被 workflow_call 调用，不能手动直接运行）。负责克隆源码、屏蔽大陆镜像、更新 feeds、执行 Roc-script.sh、下载源码包、编译、整理固件、上传 Release、清理旧缓存和旧 workflow。
-Build-Packages	不编译固件，只编译独立软件包（.apk/.ipk）。可选 SDK 版本 ALL/main/25.12/24.10/23.05、架构 x86-64/aarch64、包 nginx / aria2 / frp / gecoosac / lucky / openlist2 / argon / aurora 等，产物发布到 Packages Release。
-IPQ60XX-LibWrt	编译高通 IPQ60xx（IPQ6018/6000）系列固件，源码 laipeng668/openwrt-6.x 的 25.12-nss 分支，6.12 内核 + 全功能 NSS。覆盖 AX1800、AX5、GL-AX1800、京东云亚瑟/雅典娜/太乙、兆能 M2 等多款机型。
-IPQ807X-LibWrt	编译高通 IPQ807x 系列固件，同一源码和内核，配置 configs/IPQ807X.config。覆盖小米 AX3600/AX9000/AX6、Redmi AX6、Linksys、Netgear、Zyxel 等机型。
-JDCloud-ImmortalWrt	编译京东云机型（re-ss-01 亚瑟、re-cs-02 雅典娜），源码 laipeng668/immortalwrt 的 openwrt-25.12，6.18 内核 + NSS，带 aria2、openlist2 等。
-JDCloud-NoWiFi-ImmortalWrt	同上但用 JDCloud.NoWiFi.config，额外加入 re-cs-07 太乙，并移除 ath11k 无线驱动和固件，适合纯有线使用。
-x86-64-ImmortalWrt	编译 x86/64 通用固件，源码官方 immortalwrt/immortalwrt 的 openwrt-25.12。除固件外还生成 ISO、QCOW2、VDI、VMDK、VHDX 虚拟机/安装镜像，带 dockerman 等插件。
-Trigger-All-Workflows	手动总控：勾选以上 6 个任务后一键全部触发（原本还带每周定时，现已移除）。
-简单说：前 6 个里除 Build-OpenWrt（引擎）和 Build-Packages（软件包）外，其余 5 个都是具体平台的固件编译入口；Trigger-All-Workflows 是批量手动启动器。
+

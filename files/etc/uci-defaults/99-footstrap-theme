@@ -1,6 +1,8 @@
 #!/bin/sh
 # 所有机型统一使用 luci-theme-footstrap
-[ -n "$(uci -q get luci.@core[0].theme)" ] || uci -q add luci core
-uci -q set luci.@core[0].theme='luci-theme-footstrap'
+# OpenWrt 25.12 的 LuCI 主题由 luci.main.mediaurlbase 指定静态资源路径；
+# 不存在 luci.@core[0].theme 字段，写它不会生效
+uci -q set luci.main.mediaurlbase='/luci-static/footstrap'
 uci -q commit luci
+rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache
 exit 0

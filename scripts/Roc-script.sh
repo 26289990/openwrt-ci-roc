@@ -206,9 +206,13 @@ sed -i -e 's/192\.168\.1\.1/192.168.68.1/g' -e 's/192\.168\.2\.1/192.168.68.1/g'
 sed -i "s/hostname='.*'/hostname='iStoreOS'/g" package/base-files/files/bin/config_generate
 
 # 将 qualcommax 的 6M 内核分区（0:HLOS）扩大到 12M，为 daed/DAE 的 eBPF+BTF 内核留出空间
+# 注意 6M 有两种写法：6144k（普通机型）与 6272k（Netgear sxk80/sxr80/sxs80，
+# 因 128k 块对齐取 49*128k=6272k）。两者都要改，否则 eBPF 内核镜像超过 6M 时
+# netgear_sxr80 会在镜像打包阶段报 "Image file ... is too big"。
+# 只匹配小于 12M 的这两个值：8192k/16384k 及以上机型分区本来就不止 6M，保持原样。
 for image_mk in target/linux/qualcommax/image/ipq60xx.mk target/linux/qualcommax/image/ipq807x.mk; do
   [ -f "$image_mk" ] || continue
-  sed -i -E 's/^([[:space:]]*KERNEL_SIZE[[:space:]]*:=[[:space:]]*)6144k/\112288k/' "$image_mk"
+  sed -i -E 's/^([[:space:]]*KERNEL_SIZE[[:space:]]*:=[[:space:]]*)(6144k|6272k)/\112288k/' "$image_mk"
 done
 
 # 修复 6.18 内核 syncconfig 失败：Linux 6.18 新增 ARM64_BRBE（default y，依赖 ARM_PMUV3），

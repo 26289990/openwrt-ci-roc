@@ -211,6 +211,19 @@ for image_mk in target/linux/qualcommax/image/ipq60xx.mk target/linux/qualcommax
   sed -i -E 's/^([[:space:]]*KERNEL_SIZE[[:space:]]*:=[[:space:]]*)6144k/\112288k/' "$image_mk"
 done
 
+# 修复 6.18 内核 syncconfig 失败：Linux 6.18 新增 ARM64_BRBE（default y，依赖 ARM_PMUV3），
+# 但 OpenWrt 的 config-6.18 未预置该符号，内核构建时 syncconfig 会当成 NEW 选项弹出交互询问，
+# 非交互 make 下直接失败（scripts/kconfig/Makefile:85 syncconfig Error 1）。
+# 该选项是 perf 分支采样功能，路由器固件用不到，显式设为 n 阻止交互。
+# 直接写入 kconfig.pl 合并的输入文件 config-6.18，确保生效（幂等）。
+for kernel_config in target/linux/generic/config-6.18; do
+  [ -f "$kernel_config" ] || continue
+  if ! grep -qE '^#?[[:space:]]*CONFIG_ARM64_BRBE' "$kernel_config"; then
+    echo '# CONFIG_ARM64_BRBE is not set' >> "$kernel_config"
+    echo "Added '# CONFIG_ARM64_BRBE is not set' to $kernel_config"
+  fi
+done
+
 # 覆盖固件 etc 目录：rc.local、默认主题、默认 IP 与主机名
 if [ -d "$WORKSPACE/files" ]; then
   mkdir -p files

@@ -441,3 +441,19 @@ fi
 
 ./scripts/feeds update -i -a
 ./scripts/feeds install -a
+
+# 修复 rust/host 编译失败：上游 25.12 的 rust 1.96.0 强制下载 CI 预编译 LLVM
+# （--set=llvm.download-ci-llvm=true），该历史构件已从 ci-artifacts.rust-lang.org 删除（404），
+# 导致依赖 rust/host 的 dufs（luci-app-dufs）编译中断。改为源码编译 LLVM，避开失效链接。
+# 参考官方 openwrt/packages 的做法：llvm.download-ci-llvm=false
+rust_makefile="feeds/packages/lang/rust/Makefile"
+if [ -f "$rust_makefile" ]; then
+  if grep -q 'llvm.download-ci-llvm=true' "$rust_makefile"; then
+    sed -i 's/--set=llvm\.download-ci-llvm=true/--set=llvm.download-ci-llvm=false/' "$rust_makefile"
+    echo "Patched rust: llvm.download-ci-llvm=true -> false (use source-built LLVM)"
+  else
+    echo "rust Makefile: no llvm.download-ci-llvm=true found, skip patch"
+  fi
+else
+  echo "Warning: rust Makefile not found at $rust_makefile, skip patch" >&2
+fi

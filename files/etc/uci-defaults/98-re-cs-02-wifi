@@ -1,0 +1,73 @@
+#!/bin/sh
+# JDCloud RE-CS-02 三频 WiFi 修复（一次性）
+# uci-defaults 只在首次启动执行一次，执行后系统会自动删除本脚本，
+# 后续开机不再运行，不会像 rc.local 那样每次开机都执行。
+#
+# 问题：首次启动自动生成的无线配置会禁用 radio，且 IPQ6018 的 5GHz(radio0)
+#      在 auto 模式下落到 DFS 信道 100（需雷达检测，常起不来）。
+# 修复：等 ath11k phy 就绪后，启用三个 radio + 全部 wifi-iface，
+#      radio0 的 DFS 信道固定到 149，国家码设为 CN。
+# 范围：仅 RE-CS-02 机型；其他机型不创建任何后台任务。
+
+# 直接读 DTS compatible（boot 阶段一定可用，不依赖 board_name 命令）
+# 只匹配 RE-CS-02 型号，不带 jdcloud 前缀，避免误伤 re-ss-01 等其他京东云机型
+if grep -qa 're-cs-02' /proc/device-tree/compatible 2>/dev/null; then
+    # 后台等待 phy 就绪：uci-defaults 执行阶段 ath11k 尚未加载，
+    # 必须等 wireless.radio0.path 出现后再改配置。最多等约 90 秒。
+    (
+      i=0
+      while [ "$i" -lt 30 ]; do
+        [ -n "$(uci -q get wireless.radio0.path)" ] && break
+        sleep 3
+        i=$((i + 1))
+      done
+      # 超时或 NoWiFi 固件（无 radio phy）：直接退出，不做任何改动
+      [ -n "$(uci -q get wireless.radio0.path)" ] || exit 0
+
+      changed=0
+
+      # 启用三个 radio
+      for r in radio0 radio1 radio2; do
+        if [ "$(uci -q get "wireless.$r.disabled")" = "1" ]; then
+          uci -q set "wireless.$r.disabled=0"
+          changed=1
+        fi
+      done
+
+      # radio0 落在 DFS 区间则固定到非 DFS 的 149
+      case "$(uci -q get wireless.radio0.channel)" in
+        ''|auto|100|52|56|60|64|104|108|112|116|120|124|128|132|136|140)
+          uci -q set wireless.radio0.channel=149
+          changed=1
+          ;;
+      esac
+
+      # 设置国家码 CN
+      for r in radio0 radio1 radio2; do
+        if [ "$(uci -q get "wireless.$r.country")" != "CN" ]; then
+          uci -q set "wireless.$r.country=CN"
+          changed=1
+        fi
+      done
+
+      # 启用所有 wifi-iface（默认生成时 disabled=1）
+      for s in $(uci show wireless 2>/dev/null | sed -n 's/^wireless\.\([^.]*\)\.disabled=.*/\1/p'); do
+        case "$s" in
+          radio*) ;;
+          *)
+            if [ "$(uci -q get "wireless.$s.disabled")" = "1" ]; then
+              uci -q set "wireless.$s.disabled=0"
+              changed=1
+            fi
+            ;;
+        esac
+      done
+
+      if [ "$changed" = "1" ]; then
+        uci -q commit wireless
+        wifi reload >/dev/null 2>&1
+      fi
+    ) &
+fi
+
+exit 0

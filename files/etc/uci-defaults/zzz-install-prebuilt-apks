@@ -15,15 +15,7 @@ fi
 
 # 全名，不用通配符（按依赖顺序）
 set -- \
-	"$DIR"/taskd-1.0.3-r2.apk \
-	"$DIR"/luci-lib-taskd-1.0.26.apk \
-	"$DIR"/luci-lib-xterm-4.18.0.apk \
-	"$DIR"/luci-app-store-0.2.1-r1.apk \
-	"$DIR"/luci-app-device-gateway_all.apk \
-	"$DIR"/25.12-gecoosac-2.2.20251015-r4-aarch64.apk \
-    "$DIR"/25.12-luci-app-gecoosac-2.2-r4-aarch64.apk \
-    "$DIR"/25.12-luci-i18n-gecoosac-zh-cn-26.221.82261-f10af17-aarch64.apk \
-	"$DIR"/minigate.apk
+	"$DIR"/*.apk
 
 files=
 for f in "$@"; do

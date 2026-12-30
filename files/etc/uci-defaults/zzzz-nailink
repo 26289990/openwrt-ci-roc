@@ -1,0 +1,36 @@
+#!/bin/sh
+# 首次开机安装 NaiLink。成功 (exit 0) 后系统自动删除本脚本，失败则下次开机重试。
+
+DIR=/etc/uci-defaults/nailink
+exec >>/root/nailink-install.log 2>&1
+echo "===== $(date) ====="
+
+echo "--- 清理前 ---"
+grep daed /etc/apk/world
+apk list --installed | grep daed
+
+cp /etc/apk/world /root/world.bak || exit 1
+sed -i '/^luci-app-daed-router/d' /etc/apk/world
+
+echo "--- 清理后 ---"
+grep daed /etc/apk/world
+
+set -- "$DIR"/*.apk
+[ -f "$1" ] || { echo "错误: $DIR 中没有 apk 文件"; exit 1; }
+
+apk add --no-network --allow-untrusted --force-broken-world --force-overwrite "$@" || {
+	echo "错误: apk add 失败"
+	exit 1
+}
+
+# --force-broken-world 可能跳过装不上的包，这里再确认一次
+for pkg in daed-router luci-app-daed-router; do
+	apk info -e "$pkg" >/dev/null || { echo "错误: $pkg 未安装"; exit 1; }
+done
+
+uci set daed.main.enabled='1' && uci commit daed
+/etc/init.d/daed enable
+
+rm -rf "$DIR"
+echo "安装完成"
+exit 0

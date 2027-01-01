@@ -1,0 +1,50 @@
+#!/bin/sh
+IFACE=br-lan
+F=/etc/daed/luci-session.json
+
+# 无论成败：关闭并取消自启，返回 0 让系统删除本脚本（只执行一次）
+cleanup() {
+  /etc/init.d/daed stop
+  /etc/init.d/daed disable
+  uci set daed.main.enabled=0; uci commit daed
+  exit 0
+}
+trap cleanup EXIT
+
+uci set daed.main.enabled=1; uci commit daed
+/etc/init.d/daed enable
+/etc/init.d/rpcd reload
+/etc/init.d/daed start || exit 1
+
+PORT=$(uci -q get daed.main.listen_port || echo 2023)
+b64() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
+gql() {
+  U=$(jsonfilter -i $F -e '@.username'); K=$(jsonfilter -i $F -e '@.secret')
+  H=$(printf '{"alg":"HS256","typ":"JWT"}' | b64)
+  P=$(printf '{"sub":"%s","role":"admin","exp":%s}' "$U" $(($(date +%s)+60)) | b64)
+  S=$(printf '%s.%s' "$H" "$P" | openssl dgst -sha256 -hmac "$K" -binary | b64)
+  curl -s -m 10 "http://127.0.0.1:$PORT/graphql" -H "Authorization: Bearer $H.$P.$S" \
+    -H 'Content-Type: application/json' -d "$1"
+}
+
+# 等后台就绪，最多约 30 次
+n=0
+until R=$(gql '{"query":"{configs{id}}"}' 2>/dev/null); case "$R" in *'"configs"'*) true;; *) false;; esac; do
+  n=$((n+1)); [ $n -ge 30 ] && { echo "后台启动超时"; exit 1; }
+  sleep 1
+done
+
+ID=$(gql '{"query":"{configs(selected:true){id}}"}' | jsonfilter -e '@.data.configs[0].id')
+if [ -n "$ID" ]; then
+  R=$(gql "{\"query\":\"mutation{updateConfig(id:\\\"$ID\\\",global:{lanInterface:[\\\"$IFACE\\\"]}){id}}\"}")
+else
+  # 全新安装还没有配置：新建 global，选中并登记为默认
+  R=$(gql "{\"query\":\"mutation{createConfig(name:\\\"global\\\",global:{lanInterface:[\\\"$IFACE\\\"],wanInterface:[\\\"auto\\\"]}){id}}\"}")
+  ID=$(echo "$R" | jsonfilter -e '@.data.createConfig.id')
+  [ -n "$ID" ] || { echo "创建失败: $R"; exit 1; }
+  R=$(gql "{\"query\":\"mutation{selectConfig(id:\\\"$ID\\\") setJsonStorage(paths:[\\\"defaultConfigID\\\"],values:[\\\"$ID\\\"])}\"}")
+fi
+case "$R" in ''|*'"errors"'*) echo "设置失败: $R"; exit 1;; esac
+echo "LAN 接口已保存为 $IFACE"
+sleep 2
+exit 0
